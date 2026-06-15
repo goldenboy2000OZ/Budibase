@@ -9,8 +9,10 @@
     getStepDuration,
     getStepFlow,
     isSlowStep,
+    parseKnowledgeRetrievalDiagnostics,
     parseAssistantResponse,
   } from "./utils"
+  import KnowledgeRetrievalSummary from "./KnowledgeRetrievalSummary.svelte"
 
   type Props = {
     entry: AgentLogEntry
@@ -32,6 +34,10 @@
   kindLabel?: string
 )}
   {@const displayName = formatToolName(item.name, item.displayName)}
+  {@const retrievalDiagnostics =
+    item.name === "search_knowledge"
+      ? parseKnowledgeRetrievalDiagnostics(content)
+      : undefined}
   <article class="tool-card">
     <div class="tool-card-header">
       <div class="tool-card-meta">
@@ -49,9 +55,13 @@
         <span class="tool-card-kind">{kindLabel}</span>
       {/if}
     </div>
-    <div class="content-surface">
-      <pre><code>{formatStructuredContent(content)}</code></pre>
-    </div>
+    {#if retrievalDiagnostics}
+      <KnowledgeRetrievalSummary diagnostics={retrievalDiagnostics} />
+    {:else}
+      <div class="content-surface">
+        <pre><code>{formatStructuredContent(content)}</code></pre>
+      </div>
+    {/if}
   </article>
 {/snippet}
 
