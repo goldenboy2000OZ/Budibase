@@ -1,23 +1,28 @@
 import { type Node as FlowNode, type Edge as FlowEdge } from "@xyflow/svelte"
-import { ANCHOR, BRANCH, LOOP, STEP } from "./FlowGeometry"
+import { ANCHOR, BRANCH, JUNCTION_ANCHOR, LOOP, STEP } from "./FlowGeometry"
 
 const BRANCH_LANE_CLEARANCE = 120
 const POST_LOOP_BRANCH_CLEARANCE = 120
+const MERGE_JUNCTION_CLEARANCE = 80
+const MERGE_JUNCTION_INBOUND_TIGHTENING = 80
+const VISIBLE_STEP_HANDLE_CENTER_Y = 30
 
 const getTopLevelGraph = (graph: { nodes: FlowNode[]; edges: FlowEdge[] }) => {
   const nodesById: Record<string, FlowNode> = {}
   graph.nodes.forEach(node => (nodesById[node.id] = node))
 
   const outgoing: Record<string, string[]> = {}
+  const incoming: Record<string, string[]> = {}
   for (const edge of graph.edges) {
     const source = nodesById[edge.source]
     const target = nodesById[edge.target]
     if (!source || !target) continue
     if (source.parentId || target.parentId) continue
     ;(outgoing[edge.source] ||= []).push(edge.target)
+    ;(incoming[edge.target] ||= []).push(edge.source)
   }
 
-  return { nodesById, outgoing }
+  return { nodesById, outgoing, incoming }
 }
 
 const getNodeHeight = (node: FlowNode) => {
@@ -30,6 +35,9 @@ const getNodeHeight = (node: FlowNode) => {
     return BRANCH.height
   }
   if (node.type === "anchor-node") {
+    if (node.data?.variant === "junction") {
+      return JUNCTION_ANCHOR.height
+    }
     return ANCHOR.height
   }
   return STEP.height
@@ -135,7 +143,12 @@ export const applyBranchLaneClearance = (graph: {
   nodes: FlowNode[]
   edges: FlowEdge[]
 }) => {
-  const { nodesById, outgoing } = getTopLevelGraph(graph)
+  const { nodesById, outgoing, incoming } = getTopLevelGraph(graph)
+  const convergenceIds = new Set(
+    Object.entries(incoming)
+      .filter(([, sourceIds]) => sourceIds.length > 1)
+      .map(([targetId]) => targetId)
+  )
   const branchGroups: Record<
     string,
     Array<{ branchIdx: number; nodeId: string }>
@@ -167,7 +180,7 @@ export const applyBranchLaneClearance = (graph: {
     for (const branches of groups) {
       const siblingIds = new Set(branches.map(branch => branch.nodeId))
       const branchLanes = branches.map(branch => {
-        const blockedIds = new Set(siblingIds)
+        const blockedIds = new Set([...siblingIds, ...convergenceIds])
         blockedIds.delete(branch.nodeId)
         const subtreeIds = collectSubtree(
           branch.nodeId,
@@ -220,6 +233,50 @@ export const applyBranchLaneClearance = (graph: {
       break
     }
   }
+}
+
+export const applyMergeJunctionClearance = (graph: {
+  nodes: FlowNode[]
+  edges: FlowEdge[]
+}) => {
+  const { nodesById, outgoing } = getTopLevelGraph(graph)
+
+  graph.edges.forEach(edge => {
+    const data = edge.data as Record<string, unknown> | undefined
+    if (data?.mergeJunctionEdge !== true) {
+      return
+    }
+
+    const source = nodesById[edge.source]
+    const target = nodesById[edge.target]
+    if (!source || !target || source.parentId || target.parentId) {
+      return
+    }
+
+    const hasIncomingMergeBranches = graph.edges.some(
+      incomingEdge => incomingEdge.target === source.id
+    )
+    const targetCenterY = target.position.y + VISIBLE_STEP_HANDLE_CENTER_Y
+    source.position = {
+      x: hasIncomingMergeBranches
+        ? source.position.x - MERGE_JUNCTION_INBOUND_TIGHTENING
+        : source.position.x,
+      y: targetCenterY - getNodeHeight(source) / 2,
+    }
+
+    const targetX = source.position.x + MERGE_JUNCTION_CLEARANCE
+    const delta = targetX - target.position.x
+    if (delta === 0) {
+      return
+    }
+
+    shiftNodes(
+      collectSubtree(target.id, nodesById, outgoing),
+      nodesById,
+      delta,
+      "x"
+    )
+  })
 }
 
 export const applyPostLoopBranchClearance = (graph: {

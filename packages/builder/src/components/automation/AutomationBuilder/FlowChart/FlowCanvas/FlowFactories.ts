@@ -66,9 +66,10 @@ export const branchNode = (
 export const anchorNode = (
   id: string,
   parentId?: string,
-  position: { x: number; y: number } = { x: 0, y: 0 }
+  position: { x: number; y: number } = { x: 0, y: 0 },
+  variant: AnchorNodeData["variant"] = "terminal"
 ): FlowNode => {
-  const data: AnchorNodeData = {}
+  const data: AnchorNodeData = { variant }
   const node: FlowNode = {
     id,
     type: "anchor-node",
@@ -89,11 +90,28 @@ export const edgeAddItem = (
   ctx: {
     block: FlowBlockContext
     pathTo?: FlowBlockPath
+    terminalBranchStepId?: string
+    terminalBranchIdx?: number
+    hideActions?: boolean
+    mergeJunctionEdge?: boolean
+    continueThroughActions?: boolean
   }
 ): FlowEdge => {
   const data: BaseEdgeData = {
     block: ctx.block,
     ...(ctx.pathTo ? { pathTo: ctx.pathTo } : {}),
+    ...(ctx.terminalBranchStepId
+      ? { terminalBranchStepId: ctx.terminalBranchStepId }
+      : {}),
+    ...(typeof ctx.terminalBranchIdx === "number"
+      ? { terminalBranchIdx: ctx.terminalBranchIdx }
+      : {}),
+    ...(ctx.hideActions ? { hideActions: true } : {}),
+    ...(ctx.continueThroughActions ? { continueThroughActions: true } : {}),
+    ...(ctx.mergeJunctionEdge ||
+    (source.startsWith("anchor-") && source.includes("-merge-"))
+      ? { mergeJunctionEdge: true }
+      : {}),
   }
   return {
     id: `edge-${source}-${target}`,

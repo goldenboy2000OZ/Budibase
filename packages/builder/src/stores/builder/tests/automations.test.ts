@@ -12,6 +12,7 @@ import {
   automationTrigger,
   branchStep,
   loopStep,
+  mergeStep,
   nestedLoopBranchAutomation,
   serverLogStep,
 } from "@/test/automationFixtures"
@@ -130,6 +131,125 @@ describe("automation store", () => {
       "branch",
       "branch-child",
     ])
+  })
+
+  it("connects a branch leaf to a merge step in another branch", async () => {
+    const merge = mergeStep("merge")
+    const branch = branchStep([], {
+      id: "branch",
+      branches: [
+        {
+          id: "first",
+          name: "First",
+          children: [serverLogStep("first-child")],
+        },
+        {
+          id: "second",
+          name: "Second",
+          children: [merge],
+        },
+      ],
+    })
+    const automation: Automation = {
+      _id: "automation",
+      name: "Automation",
+      appId: "app",
+      type: "automation",
+      definition: {
+        trigger: automationTrigger,
+        steps: [branch],
+      },
+    }
+    let savedAutomation: Automation | undefined
+    const save = vi
+      .spyOn(automationStore.actions, "save")
+      .mockImplementation(async updatedAutomation => {
+        savedAutomation = updatedAutomation
+        return updatedAutomation
+      })
+
+    automationStore.update(state => ({
+      ...state,
+      automations: [automation],
+      selectedAutomationId: automation._id!,
+    }))
+
+    await automationStore.actions.connectBranchToMerge({
+      branchStepId: "branch",
+      sourceBranchId: "first",
+      targetStepId: "merge",
+    })
+
+    const savedBranch = savedAutomation?.definition.steps[0]
+    if (!savedBranch || !isBranchStep(savedBranch)) {
+      throw new Error("Expected saved branch step")
+    }
+
+    expect(savedBranch.inputs.mergeConnections).toEqual([
+      {
+        sourceBranchId: "first",
+        targetStepId: "merge",
+      },
+    ])
+
+    save.mockRestore()
+  })
+
+  it("removes merge connections that target a deleted merge step", () => {
+    const merge = mergeStep("merge")
+    const branch = branchStep([], {
+      id: "branch",
+      branches: [
+        {
+          id: "first",
+          name: "First",
+          children: [serverLogStep("first-child")],
+        },
+        {
+          id: "second",
+          name: "Second",
+          children: [merge],
+        },
+      ],
+    })
+    branch.inputs.mergeConnections = [
+      {
+        sourceBranchId: "first",
+        targetStepId: merge.id,
+      },
+    ]
+    const automation: Automation = {
+      _id: "automation",
+      name: "Automation",
+      appId: "app",
+      type: "automation",
+      definition: {
+        trigger: automationTrigger,
+        steps: [branch],
+      },
+    }
+
+    const { newAutomation } = automationStore.actions.deleteBlock(
+      [
+        {
+          stepIdx: 1,
+          id: branch.id,
+        },
+        {
+          branchIdx: 1,
+          branchStepId: branch.id,
+          stepIdx: 0,
+          id: merge.id,
+        },
+      ],
+      automation
+    )
+    const updatedBranch = newAutomation.definition.steps[0]
+    if (!isBranchStep(updatedBranch)) {
+      throw new Error("Expected branch step")
+    }
+
+    expect(updatedBranch.inputs.mergeConnections).toEqual([])
   })
 
   it("allows moving the first branch step into another branch on the same branch block", () => {
