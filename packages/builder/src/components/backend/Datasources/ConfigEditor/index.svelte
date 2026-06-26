@@ -6,18 +6,33 @@
   import { get } from "svelte/store"
   import type { UIIntegration } from "@budibase/types"
   import InfoDisplay from "@/pages/builder/workspace/[application]/design/[workspaceAppId]/[screenId]/[componentId]/_components/Component/InfoDisplay.svelte"
+  import ProjectSelect from "@/components/common/ProjectSelect.svelte"
 
   export let integration: UIIntegration
   export let config: Record<string, any>
   export let onSubmit: (_value: {
     config: Record<string, any>
     name: string
-  }) => Promise<void> | void = () => {}
+    projectIds?: string[]
+  }) => Promise<void | typeof keepOpen> | void | typeof keepOpen = () => {}
   export let showNameField: boolean = false
   export let nameFieldValue: string = ""
+  export let showProjectField: boolean = false
+  export let projectIdsValue: string[] = []
+  export let preserveEmptyProjectIds: boolean = false
+
+  let projectIds: string[] = []
 
   $: configStore = createValidatedConfigStore(integration, config)
   $: nameStore = createValidatedNameStore(nameFieldValue, showNameField)
+  $: projectIds = projectIdsValue || []
+
+  const getSubmittedProjectIds = () => {
+    if (preserveEmptyProjectIds || projectIds.length) {
+      return projectIds
+    }
+    return undefined
+  }
 
   const handleConfirm = async () => {
     configStore.markAllFieldsActive()
@@ -29,6 +44,7 @@
       return onSubmit({
         config,
         name,
+        projectIds: getSubmittedProjectIds(),
       })
     }
 
@@ -66,6 +82,10 @@
       on:blur={nameStore.markActive}
       on:change={e => nameStore.updateValue(e.detail)}
     />
+  {/if}
+
+  {#if showProjectField}
+    <ProjectSelect bind:value={projectIds} />
   {/if}
 
   {#each $configStore.validatedConfig as { type, key, value, error, name, config, placeholder }}
