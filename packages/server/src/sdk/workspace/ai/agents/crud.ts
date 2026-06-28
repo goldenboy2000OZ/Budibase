@@ -16,6 +16,7 @@ import { helpers } from "@budibase/shared-core"
 import * as knowledgeBaseSdk from "../knowledgeBase"
 import { assertAgentHasValidConfig } from "./utils"
 import { cleanupKnowledgeForOperation, knowledgeSourceSyncQueue } from "../rag"
+import { getValidProjectIdsForDuplication } from "../../projects/utils"
 
 // TODO: this will eventually go away, after a grace period
 type DeprecatedAgent = Agent & {
@@ -207,6 +208,46 @@ const withAgentDefaults = (raw: DeprecatedAgent): Agent => {
   }
 }
 
+export const sanitiseAgentForExport = (agent: Agent): Agent => {
+  const sanitised = structuredClone(withAgentDefaults(agent))
+  sanitised.live = false
+  delete sanitised.publishedAt
+  sanitised.operations = sanitised.operations?.map(operation => ({
+    ...operation,
+    knowledgeBases: [],
+    knowledgeSources: [],
+  }))
+
+  if (sanitised.discordIntegration) {
+    delete sanitised.discordIntegration.publicKey
+    delete sanitised.discordIntegration.botToken
+    delete sanitised.discordIntegration.chatAppId
+    delete sanitised.discordIntegration.interactionsEndpointUrl
+  }
+
+  if (sanitised.slackIntegration) {
+    delete sanitised.slackIntegration.botToken
+    delete sanitised.slackIntegration.signingSecret
+    delete sanitised.slackIntegration.chatAppId
+    delete sanitised.slackIntegration.messagingEndpointUrl
+  }
+
+  if (sanitised.MSTeamsIntegration) {
+    delete sanitised.MSTeamsIntegration.appPassword
+    delete sanitised.MSTeamsIntegration.chatAppId
+    delete sanitised.MSTeamsIntegration.messagingEndpointUrl
+  }
+
+  if (sanitised.telegramIntegration) {
+    delete sanitised.telegramIntegration.botToken
+    delete sanitised.telegramIntegration.webhookSecretToken
+    delete sanitised.telegramIntegration.chatAppId
+    delete sanitised.telegramIntegration.messagingEndpointUrl
+  }
+
+  return sanitised
+}
+
 const mergeDiscordIntegration = ({
   existing,
   incoming,
@@ -371,6 +412,7 @@ export async function create(
     name: request.name,
     description: request.description,
     aiconfig: request.aiconfig || "", // this might be set later, it will be validated on publish/usage
+    projectIds: request.projectIds,
     operations: request.operations,
     live: request.live ?? false,
     publishedAt: request.live ? now : undefined,
@@ -419,6 +461,7 @@ export async function duplicate(
     name,
     description: source.description,
     aiconfig: source.aiconfig,
+    projectIds: await getValidProjectIdsForDuplication(source.projectIds),
     goal: source.goal,
     icon: source.icon,
     iconColor: source.iconColor,

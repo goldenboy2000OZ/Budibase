@@ -251,6 +251,7 @@ const featureFlagDefaults: Record<FeatureFlag, boolean> = {
   [FeatureFlag.AI_TESTS]: false,
   [FeatureFlag.MULTIPLE_OPERATIONS]: false,
   [FeatureFlag.FRONT_COMPANION]: false,
+  [FeatureFlag.PROJECTS]: false,
   [FeatureFlag.DEBUG_UI]: env.isDev(),
   [FeatureFlag.DEV_USE_CLIENT_FROM_STORAGE]: false,
   [FeatureFlag.AI_AGENT_ACTIVITY]: false,
